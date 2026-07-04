@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工程图纸解析智能体 | AI4S大作业</title>
+    <style>
+        * {margin:0;padding:0;box-sizing:border-box;font-family:system-ui}
+        body {background:#f0f4f8;max-width:1200px;margin:0 auto;padding:2rem}
+        .header {text-align:center;margin-bottom:2rem;color:#1a365d}
+        .panel {background:white;border-radius:12px;padding:1.5rem;box-shadow:0 2px 12px #00000010;margin-bottom:1.5rem}
+        .upload-box {border:2px dashed #999;padding:3rem;text-align:center;border-radius:8px;margin-bottom:1rem}
+        #imgPreview {max-width:100%;max-height:240px;margin:1rem auto;display:none}
+        textarea {width:100%;min-height:180px;padding:1rem;border:1px solid #ddd;border-radius:8px;resize:vertical}
+        button {margin-top:1rem;padding:0.8rem 2rem;background:#0066ff;color:white;border:none;border-radius:8px;font-size:15px;cursor:pointer}
+        #output {white-space:pre-wrap;min-height:260px;padding:1rem;border:1px solid #eee;background:#fafbfc;border-radius:8px;overflow:auto}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>工程图纸解析智能体</h1>
+        <p>基于阿里云 qwen-vl 多模态模型 | AI4S课程大作业</p>
+    </div>
+    <div class="panel">
+        <div class="upload-box">
+            <input type="file" id="imgUpload" accept="image/*">
+            <p>上传CAD/土木/电路图纸截图</p>
+        </div>
+        <img id="imgPreview">
+        <textarea id="userText" placeholder="补充提问：提取构件尺寸、测算工程量、查找施工规范..."></textarea>
+        <button onclick="callQwenVL()">图纸专业解析</button>
+    </div>
+    <div class="panel">
+        <h3>解析结果（构件参数/工程量/规范提示）</h3>
+        <div id="output">等待上传图纸...</div>
+    </div>
+
+<script>
+// ===================== 仅修改这里2个参数 =====================
+const DASHSCOPE_API_KEY = "你的阿里云百炼API密钥";
+const MODEL_NAME = "qwen-vl";
+// ==========================================================
+let imageBase64 = "";
+const outputBox = document.getElementById("output");
+const imgInput = document.getElementById("imgUpload");
+const imgPreview = document.getElementById("imgPreview");
+
+imgInput.onchange = function(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = ev => {
+        imageBase64 = ev.target.result.split(",")[1];
+        imgPreview.src = ev.target.result;
+        imgPreview.style.display = "block";
+    }
+}
+
+async function callQwenVL(){
+    if(!imageBase64){outputBox.innerText="请先上传图纸图片";return;}
+    const textPrompt = document.getElementById("userText").value || "解析图纸所有构件、尺寸、材料标号，给出工程量估算与国标施工风险提示";
+    outputBox.innerText="多模态模型解析图纸中...";
+    try{
+        const res = await fetch("https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",{
+            method:"POST",
+            headers:{
+                "Authorization":`Bearer ${DASHSCOPE_API_KEY}`,
+                "Content-Type":"application/json"
+            },
+            body:JSON.stringify({
+                model:MODEL_NAME,
+                input:{
+                    messages:[
+                        {
+                            role:"system",
+                            content:"你是土木/电子工程图纸专业解析智能体，只输出工程专业内容，不闲聊。输出包含：1.图纸构件清单 2.尺寸材料参数 3.简易工程量计算 4.对应国标规范提示"
+                        },
+                        {
+                            role:"user",
+                            content:[
+                                {"type":"image_url","image_url":{"url":`data:image/jpeg;base64,${imageBase64}`}},
+                                {"type":"text","text":textPrompt}
+                            ]
+                        }
+                    ]
+                }
+            })
+        })
+        const data = await res.json();
+        if(data.output?.choices?.[0]?.message?.content){
+            outputBox.innerText = data.output.choices[0].message.content;
+        }else{
+            outputBox.innerText = "调用失败："+JSON.stringify(data);
+        }
+    }catch(err){
+        outputBox.innerText = "请求异常："+err.message;
+    }
+}
+</script>
+</body>
+</html>
